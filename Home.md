@@ -1,0 +1,25 @@
+## Bem-vindo(a) à Wiki do Projeto Prontuário Eletrônico para Estudantes Com Necessidades Educacionais Específicas! 
+ Ambiente criado para fornecer uma visão ampla e detalhada de todo projeto, o qual visa melhorar o acompanhamento do aprendizado de estudantes com necessidades educacionais específicas.
+
+## Visão Geral do Projeto
+Nosso objetivo é centralizar os dados dos estudantes com necessidades educacionais específicas em uma única plataforma, garantindo um acompanhamento detalhado, melhoria na educação desses estudantes e redução no risco de perda de informações ou vazamento de dados sensíveis.
+
+## Equipe do Projeto
+A equipe responsável pelo desenvolvimento desse projeto é:
+### 1. João Bosco
+
+* **Função**: PO (Product Owner), UX/UI e Dev Front-end
+* **Responsabilidades**: Gerenciar as atividades e a equipe, facilitar a comunicação com os stakeholders, desenvolver protótipos e contribuir para a criação das interfaces dos usuários.
+
+### 2. Guilherme Lyare
+
+* **Função**: Dev Front-end e DevSecOps
+* **Responsabilidades**: Aplicar segurança no ciclo de desenvolvimento, administrar a infraestrutura, automatizar verificações, desenvolver interfaces interativas e adaptáveis, proporcionando uma navegação fluida e acessível.
+
+### 3. Luiz Carlos
+
+* **Função**: Dev Back-end e DevSecOps
+* **Responsabilidades**: Desenvolver e manter a API, gerenciar a integração com o banco de dados, oferecer suporte técnico, implementar práticas de segurança no desenvolvimento, administrar a infraestrutura e automatizar processos.
+
+## Documentação
+Aqui você terá acesso a detalhes sobre a estrutura do projeto, manuais de utilização e demais documentações essenciais.
