@@ -38,5 +38,5 @@ O sistema utiliza um banco de dados relacional PostgreSQL para armazenar com seg
 ### 4.4 Docker
 O projeto utiliza Docker para garantir que os ambientes de desenvolvimento, teste e produção sejam consistentes, proporcionando uma configuração uniforme e facilitando a implantação em diferentes ambientes.
 
-## 6. Conclusão
+## 5. Conclusão
 Este documento apresentou a arquitetura do sistema de prontuário eletrônico para estudantes com necessidades educacionais específicas, detalhando as principais tecnologias e componentes utilizados. O uso de NestJS no back-end, aliado à Clean Architecture, proporciona uma estrutura robusta, escalável e de fácil manutenção. A integração com Next.js no front-end garante uma experiência fluida e otimizada para os usuários, enquanto o PostgreSQL assegura a integridade e segurança dos dados. Além disso, a adoção de Docker o que facilita a consistência entre os ambientes.
