@@ -18,3 +18,4 @@ A equipe responsável pelo desenvolvimento desse projeto é:
 Aqui você terá acesso a detalhes sobre a estrutura do projeto, manuais de utilização e demais documentações essenciais.
 
 * [Documento de Arquitetura de Desenvolvimento](https://github.com/ifpebj-ti/pe-estudantes/wiki/Documento-de-Arquitetura-de-Desenvolvimento)
+* [Documento de Modelagem de Ameaças](https://github.com/ifpebj-ti/pe-estudantes/wiki/Modelagem-de-Ameaças)
