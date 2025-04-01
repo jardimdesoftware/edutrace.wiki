@@ -30,7 +30,7 @@ Desenvolver um sistema de prontuário eletrônico seguro e responsivo para armaz
 | Profissionais da educação | Professores, gestores e coordenadores que acompanharão o desempenho acadêmico e pedagógico dos alunos | Garantir conformidade com normas de inclusão e segurança de dados, facilitando o acesso a informações relevantes sobre o progresso dos estudantes |
 | Profissionais da saúde | Psicólogos, terapeutas e outros especialistas que acompanharão a evolução do aluno | Registro seguro de laudos e históricos clínicos |
 | Famílias | Responsáveis pelos alunos que terão acesso limitado a relatórios e informações relevantes | Transparência e segurança no acompanhamento do estudante |
-| Equipe de desenvolvimento | Responsável pela construção da plataforma | Criar um sistema funcional, seguro e escalável |
+| Equipe de desenvolvimento | Responsáveis pela construção da plataforma | Criar um sistema funcional, seguro e escalável |
 
 ## 5. Escopo do Projeto
 ### 5.1 Escopo Inclusões 
