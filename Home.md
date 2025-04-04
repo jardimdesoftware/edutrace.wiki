@@ -23,4 +23,4 @@ Aqui você terá acesso a detalhes sobre a estrutura do projeto, manuais de util
 * [Documento de Modelagem de Ameaças](https://github.com/ifpebj-ti/pe-estudantes/wiki/Modelagem-de-Ameaças)
 * [Guia de Execução e Configuração](https://github.com/ifpebj-ti/pe-estudantes/wiki/Guia-de-Execu%C3%A7%C3%A3o-e-Configura%C3%A7%C3%A3o)
 * [Guia de Boas Práticas de Desenvolvimento Seguro](https://github.com/ifpebj-ti/pe-estudantes/wiki/Guia-de-Boas-Pr%C3%A1ticas-de-Desenvolvimento-Seguro)
-* [Documento de Análise deConcorrência](https://github.com/ifpebj-ti/pe-estudantes/wiki/Análise-de-Concorrência)
+* [Documento de Análise de Concorrência](https://github.com/ifpebj-ti/pe-estudantes/wiki/Análise-de-Concorrência)
