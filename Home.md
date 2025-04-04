@@ -17,7 +17,11 @@ A equipe responsável pelo desenvolvimento desse projeto é:
 ## 📄 Documentação
 Aqui você terá acesso a detalhes sobre a estrutura do projeto, manuais de utilização e demais documentações essenciais.
 
+* [Documento de Visão](https://github.com/ifpebj-ti/pe-estudantes/wiki/Documento-de-Visão)
+* [Termo de Abertura do Projeto(TAP)](https://github.com/ifpebj-ti/pe-estudantes/wiki/Termo-de-Abertura-do-Projeto-(TAP))
 * [Documento de Arquitetura de Desenvolvimento](https://github.com/ifpebj-ti/pe-estudantes/wiki/Documento-de-Arquitetura-de-Desenvolvimento)
 * [Documento de Modelagem de Ameaças](https://github.com/ifpebj-ti/pe-estudantes/wiki/Modelagem-de-Ameaças)
 * [Guia de Execução e Configuração](https://github.com/ifpebj-ti/pe-estudantes/wiki/Guia-de-Execu%C3%A7%C3%A3o-e-Configura%C3%A7%C3%A3o)
 * [Guia de Boas Práticas de Desenvolvimento Seguro](https://github.com/ifpebj-ti/pe-estudantes/wiki/Guia-de-Boas-Pr%C3%A1ticas-de-Desenvolvimento-Seguro)
+* [Documento de Análise deConcorrência](https://github.com/ifpebj-ti/pe-estudantes/wiki/Análise-de-Concorrência)
+* [Documento de Análise deConcorrência](https://github.com/ifpebj-ti/pe-estudantes/wiki/Análise-de-Concorrência)
