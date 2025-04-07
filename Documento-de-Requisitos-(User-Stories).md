@@ -39,3 +39,26 @@ O sistema contará com três níveis principais de acesso, definidos de acordo c
 | RF08 | Cadastro de Laudos | Como profissional da saúde, quero cadastrar laudos no perfil do estudante, para compor seu histórico clínico. | Prioridade | Apenas profissionais autorizados podem cadastrar laudos. O sistema armazena de forma segura e com registro de data e autor. | Cenário 1: Psicólogo adiciona laudo ao prontuário do estudante. | |
 | RF09 | Consulta de Laudos e Relatórios | Como profissional autorizado, quero consultar laudos e relatórios pedagógicos, para acompanhar a evolução dos estudantes. | Prioridade | Apenas profissionais autorizados podem acessar e visualizar laudos e relatórios pedagógicos. | Cenário 1: Psicólogo acessa laudo de um estudante. Cenário 2: Professor tenta acessar um laudo e é impedido por falta de permissão. | |
 | RF10 | Exportação de Relatórios | Como profissional autorizado, quero exportar relatórios em PDF, para facilitar compartilhamento com a equipe ou responsáveis. | Prioridade | O sistema oferece botão de exportar em PDF em cada relatório. | Cenário 1: Psicólogo exporta relatório multiprofissional. Cenário 2: Coordenador pedagógico exporta PEI em PDF. |  |
+
+### 2.3 Requisitos Não Funcionais
+
+2.3.1 Segurança
+* O sistema deve criptografar todos os dados sensíveis armazenados, incluindo laudos e relatórios clínicos.
+* Autenticação por senha forte e autenticação de dois fatores para profissionais da saúde.
+* Implementação de logs de acesso para auditoria de visualizações e alterações nos prontuários.
+
+2.3.2 Privacidade
+* Os dados devem estar em conformidade com a LGPD, com acesso restrito conforme o perfil de usuário.
+* Informações sensíveis devem ser visíveis apenas para os profissionais da saúde, com controle rigoroso de permissões.
+
+2.3.3 Usabilidade
+* A interface deve ser simples, responsiva e acessível para usuários com diferentes níveis de familiaridade com tecnologia.
+* Navegação intuitiva, com menus claros e estrutura lógica de informações.
+
+2.3.4 Desempenho
+* O sistema deve carregar as principais páginas em até 10 segundos, mesmo com uma base de dados com centenas de usuários.
+* A aplicação deve manter estabilidade com múltiplos acessos simultâneos durante horários de pico escolar.
+
+2.3.5 Manutenibilidade
+* O código-fonte deve seguir boas práticas de desenvolvimento, facilitando atualizações futuras.
+* A documentação técnica e funcional deve estar sempre atualizada.
