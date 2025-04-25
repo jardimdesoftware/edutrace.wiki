@@ -9,7 +9,7 @@ Este projeto tem como objetivo desenvolver um sistema de prontuário eletrônico
 ## 2. Descrição Geral
 
 ### 2.1 Perfis de Usuários
-O sistema contará com três níveis principais de acesso, definidos de acordo com as responsabilidades e a natureza das informações que cada grupo de usuários precisa acessar. Esses níveis garantem a segurança e a privacidade dos dados, respeitando os princípios da LGPD (Lei Geral de Proteção de Dados).
+O sistema contará com quatro níveis principais de acesso, definidos de acordo com as responsabilidades e a natureza das informações que cada grupo de usuários precisa acessar. Esses níveis garantem a segurança e a privacidade dos dados, respeitando os princípios da LGPD (Lei Geral de Proteção de Dados).
 
 * Profissionais da Saúde
 1. Acesso completo aos dados sensíveis dos estudantes, como laudos médicos, históricos de crises, avaliações psicológicas e registros clínicos.
