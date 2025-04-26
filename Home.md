@@ -25,3 +25,5 @@ Aqui você terá acesso a detalhes sobre a estrutura do projeto, manuais de util
 * [Guia de Boas Práticas de Desenvolvimento Seguro](https://github.com/ifpebj-ti/pe-estudantes/wiki/Guia-de-Boas-Pr%C3%A1ticas-de-Desenvolvimento-Seguro)
 * [Documento de Análise de Concorrência](https://github.com/ifpebj-ti/pe-estudantes/wiki/Análise-de-Concorrência)
 * [Guia DevSecOps](https://github.com/ifpebj-ti/pe-estudantes/wiki/Guia-DevSecOps)
+* [Documento Modelagem de Dados](https://github.com/ifpebj-ti/pe-estudantes/wiki/Documento-de-Modelagem-de-Dados)
+* [Documento de Requisitos (User Stories)](https://github.com/ifpebj-ti/pe-estudantes/wiki/Documento-de-Requisitos-(User-Stories))
