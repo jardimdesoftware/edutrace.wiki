@@ -27,3 +27,4 @@ Aqui você terá acesso a detalhes sobre a estrutura do projeto, manuais de util
 * [Guia DevSecOps](https://github.com/ifpebj-ti/pe-estudantes/wiki/Guia-DevSecOps)
 * [Documento Modelagem de Dados](https://github.com/ifpebj-ti/pe-estudantes/wiki/Documento-de-Modelagem-de-Dados)
 * [Documento de Requisitos (User Stories)](https://github.com/ifpebj-ti/pe-estudantes/wiki/Documento-de-Requisitos-(User-Stories))
+* [Plano de Testes](https://github.com/ifpebj-ti/pe-estudantes/wiki/Plano-de-Testes)
