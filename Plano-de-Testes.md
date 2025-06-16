@@ -1,7 +1,7 @@
 # Plano de Testes Unitários
 
 ## Introdução
-Este documento apresenta o plano de testes unitários para as principais funcionalidades da aplicação NestJS, com foco nas entidades Anamnesis, Screenings, PlansEducation, Students e Levels. Os testes foram desenvolvidos utilizando o framework Jest, seguindo as melhores práticas para garantir a cobertura e a robustez do código.
+Este documento apresenta o plano de testes unitários para as principais funcionalidades da aplicação NestJS, com foco nas entidades Anamnesis, Screenings, PlansEducation, Students, Levels e Phases. Os testes foram desenvolvidos utilizando o framework Jest, seguindo as melhores práticas para garantir a cobertura e a robustez do código.
 
 ## Estrutura dos Testes
 Para cada entidade, foram criados testes unitários para o Controller, Service e Module, simulando o comportamento de cada componente de forma isolada e garantindo a correta interação entre eles.
