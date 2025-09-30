@@ -101,11 +101,11 @@ Front-end: http://localhost:3000/
 
 Back-end: http://localhost:8080/
 
-## 5. Usuario inicial para login no sistema
+## 6. Usuario inicial para login no sistema
 
 Login: admin@hotmail.com
 Password: 12345678
 
-## 6. Conclusão
+## 7. Conclusão
 
 Seguindo este guia, você será capaz de configurar, instalar e executar o projeto "PE Estudantes" localmente. Certifique-se de seguir cada etapa corretamente para garantir o funcionamento adequado do sistema.
