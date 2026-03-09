@@ -26,10 +26,6 @@ Antes de iniciar, verifique se os seguintes requisitos estão instalados em sua 
 │   ├── docker-entrypoint.sh
 │   └── (projeto Next.js e arquivos relacionados)
 │
-├── prometheus/
-│   ├── prometheus.yml
-│   ├── promtail-config.yml
-│
 ├── .env.example
 ├── docker-compose.yml                # Ambiente de desenvolvimento (build local)
 ├── docker-compose-prod.yml           # Ambiente de produção (imagens GHCR)
