@@ -2,7 +2,7 @@
 
 # 🐳 Guia de Execução e Configuração com Docker e Docker Compose
 
-Este documento descreve o processo completo para configurar e executar o ambiente do projeto **Edutrace (pe-estudantes)** utilizando **Docker** e **Docker Compose**. Ele inclui a construção de containers para o frontend (Next.js), backend (NestJS) e banco de dados (PostgreSQL), além das stacks de observabilidade, gerenciamento e proxy reverso.
+Este documento descreve o processo completo para configurar e executar o ambiente do projeto **Edutrace (pe-estudantes)** utilizando **Docker** e **Docker Compose**. Ele inclui a construção de containers para o frontend (Next.js), backend (NestJS) e banco de dados (PostgreSQL), tambem possui uma opção de execução local sem containers, além das stacks de observabilidade, gerenciamento e proxy reverso.
 
 
 ## 📦 Pré-requisitos
@@ -11,7 +11,13 @@ Antes de iniciar, verifique se os seguintes requisitos estão instalados em sua 
 
 - [Docker](https://www.docker.com/products/docker-desktop)
 - [Docker Compose](https://docs.docker.com/compose/)
+- [Node.js](https://nodejs.org/) **para execução SEM Docker**
 
+## 💻 Requisitos de Hardware
+
+- **Processador** com suporte à virtualização (para Docker)
+- **Memória RAM:** 8 GB ou superior
+- **Espaço em disco:** 10 GB livres
 
 ## 📁 Estrutura de Pastas Esperada
 
@@ -62,7 +68,7 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/package*.json ./
 RUN npm ci --production
 
-COPY docker-entrypoint.sh /app/entrypoint.sh
+RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
 EXPOSE 3000
@@ -85,6 +91,49 @@ exec "$@"
 ```
 
 Isso significa que a `API_URL` pode ser alterada apenas recriando o container, sem precisar rebuildar a imagem.
+
+## 🔄 Como alterar a API em RUNTIME
+
+O frontend lê a URL da API em runtime usando a variável `API_URL`, gravada no arquivo `front/public/runtime-config.js` durante o start do container (`front/docker-entrypoint.sh`).
+
+### Alterar API em runtime com Docker (sem rebuild)
+
+1. Edite o `.env` na raiz e altere:
+
+```dotenv
+API_URL=http://nova-url-da-api:porta
+```
+
+2. Recrie apenas o container do frontend (use o arquivo compose correspondente ao ambiente):
+
+```bash
+# Ambiente de desenvolvimento
+docker compose --env-file .env.development -f docker-compose-dev.yml up -d --force-recreate next-app
+
+# Ambiente de produção
+docker compose --env-file .env.production -f docker-compose-prod.yml up -d --force-recreate next-app
+```
+
+3. No navegador, faça um hard refresh (`Ctrl + F5`).
+
+### Alterar API em runtime sem Docker (ambiente local)
+
+No modo `npm run dev`, o frontend usa `NEXT_PUBLIC_API_EDU_TRACE`. Para alterar:
+
+1. Edite `front/.env.local`:
+
+```dotenv
+NEXT_PUBLIC_API_EDU_TRACE=http://nova-url-da-api:porta
+```
+
+2. Reinicie o frontend local:
+
+```bash
+cd front
+npm run dev
+```
+
+⚠ **Ordem de prioridade da URL no frontend:** `window.__ENV__.API_URL` (runtime Docker) → `NEXT_PUBLIC_API_EDU_TRACE` (fallback).
 
 
 ## 🔙 Dockerfile Backend
@@ -120,7 +169,11 @@ Ao iniciar, o container automaticamente:
 Antes de configurar o Docker Compose, crie um arquivo .env na raiz do projeto. Use o .env.example como modelo:
 
 ```bash
-cp .env.example .env
+# Desenvolvimento
+cp .env.development.example .env.development
+
+# Produção
+cp .env.production.example .env.production
 ```
 
 ## ✅ Variáveis de Ambiente Necessárias
@@ -139,6 +192,7 @@ cp .env.example .env
 | `POSTGRES_PASSWORD`          | Senha do usuário do banco de dados                                                  | `postgres`                                            |
 | `POSTGRES_DB`                | Nome do banco de dados PostgreSQL                                                   | `appdb`                                               |
 | `FRONTEND_URL`               | URL do frontend (CORS/redirecionamentos) — **apenas no compose de produção**        | `https://front.edutrace.site`                         |
+| `ADMIN_PASSWORD`             | Senha do admin padrão criado pela seed (se definida, cria `admin@edutrace.com`)    | `Admin@123`                                           |
 
 > Em produção, normalmente apenas as portas do frontend e do proxy reverso ficam públicas. O banco de dados deve ficar acessível somente na rede interna.
 
@@ -148,7 +202,6 @@ cp .env.example .env
 No arquivo docker-compose.yml, os três serviços são definidos com **build local** via Dockerfile:
 
 ```yaml
-version: '3.8'
 
 services:
   nest-app:
@@ -158,9 +211,12 @@ services:
     ports:
       - "${PORT_MACHINE_BACKEND}:3000"
     environment:
-      DATABASE_URL: "${DATABASE_URL}"
-      NODE_ENV: "${NODE_ENV}"
-      SECRET_KEY: "${SECRET_KEY}"
+     - PORT=3000
+     - DATABASE_URL=${DATABASE_URL}
+     - NODE_ENV=${NODE_ENV}
+     - SECRET_KEY=${SECRET_KEY}
+     - FRONTEND_URL=${FRONTEND_URL}
+     - ADMIN_PASSWORD=${ADMIN_PASSWORD}
     networks:
       - app-net
       - proxy-net
@@ -175,9 +231,9 @@ services:
     ports:
       - "${PORT_MACHINE_DB}:5432"
     environment:
-      POSTGRES_USER: "${POSTGRES_USER}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-      POSTGRES_DB: "${POSTGRES_DB}"
+     - POSTGRES_USER=${POSTGRES_USER}
+     - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+     - POSTGRES_DB=${POSTGRES_DB}
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks:
@@ -197,9 +253,9 @@ services:
     ports:
       - "${PORT_MACHINE_FRONTEND}:3000"
     environment:
-      PORT: "${PORT_MACHINE_FRONTEND}"
-      API_URL: "${API_URL}"
-      NEXT_PUBLIC_API_EDU_TRACE: "${NEXT_PUBLIC_API_EDU_TRACE}"
+     - PORT=${PORT_MACHINE_FRONTEND}
+     - API_URL=${API_URL}
+     - NEXT_PUBLIC_API_EDU_TRACE=${NEXT_PUBLIC_API_EDU_TRACE}
     networks:
       - app-net
       - proxy-net
@@ -228,13 +284,15 @@ services:
     image: ghcr.io/ifpebj-ti/front-pe-estudantes:latest
     container_name: next-frontend
     ports:
-      - "${PORT_MACHINE_FRONTEND}:3000"
+     - "${PORT_MACHINE_FRONTEND}:3000"
     environment:
-      NEXT_PUBLIC_API_EDU_TRACE: "${NEXT_PUBLIC_API_EDU_TRACE}"
+     - PORT=${PORT_MACHINE_FRONTEND}
+     - API_URL=${API_URL}
+     - NEXT_PUBLIC_API_EDU_TRACE=${NEXT_PUBLIC_API_EDU_TRACE}
     networks:
-      - app-net
+     - app-net
     depends_on:
-      - nest-app
+     - nest-app
     restart: unless-stopped
 
   nest-app:
@@ -243,10 +301,12 @@ services:
     ports:
       - "${PORT_MACHINE_BACKEND}:3000"
     environment:
-      DATABASE_URL: "${DATABASE_URL}"
-      NODE_ENV: "${NODE_ENV}"
-      SECRET_KEY: "${SECRET_KEY}"
-      FRONTEND_URL: "${FRONTEND_URL}"
+     - PORT=3000
+     - DATABASE_URL=${DATABASE_URL}
+     - NODE_ENV=${NODE_ENV}
+     - SECRET_KEY=${SECRET_KEY}
+     - FRONTEND_URL=${FRONTEND_URL}
+     - ADMIN_PASSWORD=${ADMIN_PASSWORD}
     networks:
       - app-net
     depends_on:
@@ -260,9 +320,9 @@ services:
     ports:
       - "${PORT_MACHINE_DB}:5432"
     environment:
-      POSTGRES_USER: "${POSTGRES_USER}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-      POSTGRES_DB: "${POSTGRES_DB}"
+     - POSTGRES_USER=${POSTGRES_USER}
+     - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+     - POSTGRES_DB=${POSTGRES_DB}
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks:
@@ -522,17 +582,56 @@ Se estiver usando o Nginx Proxy Manager (NPM), aponte os domínios:
 - `front.edutrace.site` → `localhost:${PORT_MACHINE_FRONTEND}`
 - `back.edutrace.site` → `localhost:${PORT_MACHINE_BACKEND}`
 
+## 🧪 Execução Local (sem Docker)
+
+### 1) Backend
+
+```bash
+cd back
+# PowerShell (Windows)
+Copy-Item .env.local .env
+
+# Bash/Linux/macOS
+# cp .env.example .env
+npm install
+npx prisma migrate dev
+npm run seed
+npm run start:dev
+```
+
+O backend ficará em `http://localhost:3001` (ou na porta definida em `PORT`).
+
+### 2) Frontend
+
+Em outro terminal:
+
+```bash
+cd front
+npm install
+npm run dev
+```
+
+O frontend ficará em `http://localhost:3000`.
 
 ## 🔔 Usuário inicial para login no sistema
 
-Ao rodar o backend e o banco pela primeira vez, as **seeds** e as **migrations** são executadas automaticamente pelo container do backend. Isso cria os níveis de acesso (Administrador, Estudante/Família, Profissional da Educação, Profissional da Saúde, Professor) e as fases iniciais (Triagem, Anamnese).
+Se a variável de ambiente `ADMIN_PASSWORD` estiver definida no `.env.development` ou `.env.production`, a `seed.ts` cria automaticamente um usuário administrador na primeira execução com as seguintes credenciais:
 
-Para fazer o primeiro login e cadastrar os demais usuários, use:
+| Campo | Valor |
+|---|---|
+| **E-mail** | `admin@edutrace.com` |
+| **Senha** | valor definido em `ADMIN_PASSWORD` |
+| **Nível** | Administrador |
 
-- **E-mail:** `admin@hotmail.com`
-- **Senha:** `12345678`
+Certifique-se de que o `.env` contém:
 
-> Obs: A senha é armazenada como hash (bcrypt) no banco de dados, mas o login continua sendo com a senha em texto acima.
+```dotenv
+ADMIN_PASSWORD=SuaSenhaAqui
+```
+
+A seed é executada automaticamente ao subir o container do backend. O usuário só é criado se ainda não existir (operação idempotente).
+
+> ⚠️ Se `ADMIN_PASSWORD` não estiver definida, nenhum usuário administrador é criado pela seed. Nesse caso, será necessário criar e promover um usuário manualmente.
 
 
 ## ☑ Conclusão
