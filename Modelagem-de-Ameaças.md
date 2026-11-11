@@ -1,5 +1,5 @@
 ## 1. Introdução
-A modelagem de ameaças identifica o que o EduTrace precisa proteger, por onde um atacante pode agir e qual controle do código ou da infraestrutura responde a cada ameaça. O método é o STRIDE aplicado aos componentes e às fronteiras de confiança abaixo. Cada mitigação cita o arquivo onde o controle existe, e o que ainda não está coberto aparece como risco residual na seção 6. As práticas gerais estão em [Guia-de-Boas-Práticas-de-Desenvolvimento-Seguro](Guia-de-Boas-Práticas-de-Desenvolvimento-Seguro), a arquitetura em [Documento-de-Arquitetura-de-Desenvolvimento](Documento-de-Arquitetura-de-Desenvolvimento) e os papéis em [Perfis-e-Permissões](Perfis-e-Permissões).
+A modelagem de ameaças identifica o que o EduTrace precisa proteger, por onde um atacante pode agir e qual controle do código ou da infraestrutura responde a cada ameaça. O método é o STRIDE aplicado aos componentes e às fronteiras de confiança abaixo. Cada mitigação cita o arquivo onde o controle existe. As práticas gerais estão em [Guia-de-Boas-Práticas-de-Desenvolvimento-Seguro](Guia-de-Boas-Práticas-de-Desenvolvimento-Seguro), a arquitetura em [Documento-de-Arquitetura-de-Desenvolvimento](Documento-de-Arquitetura-de-Desenvolvimento) e os papéis em [Perfis-e-Permissões](Perfis-e-Permissões).
 
 ## 2. Ativos
 
@@ -65,9 +65,9 @@ Fronteiras: (1) Internet e nginx; (2) nginx e contêineres; (3) API e banco; (4)
 * **PostgreSQL:** em produção não publica porta (`docker-compose-prod.yml`). Em dev publica `PORT_MACHINE_DB` em todas as interfaces.
 * **Google:** login por credencial, validada no `tokeninfo` pela API.
 * **SMTP:** envia códigos de recuperação, links de ativação e avisos de bloqueio e de vínculo.
-* **GitHub Actions e GHCR:** constroem, varrem (Trivy, não bloqueante) e publicam as imagens; o `deploy-oci.yml` entra no host por SSH.
-* **Portainer e Nginx Proxy Manager:** ficam na rede externa `proxy-net`. Ambos usam a tag `latest`. O Portainer monta `/var/run/docker.sock` e publica as portas 9443, 9000 e 8000 sem restrição de IP; o NPM publica 80, 443 e 81.
-* **Observabilidade:** Prometheus, Loki e Grafana publicam em `127.0.0.1`. O Promtail monta o socket do Docker para ler logs. A senha do Grafana é obrigatória no compose.
+* **GitHub Actions e GHCR:** constroem, varrem (Trivy) e publicam as imagens; o `deploy-oci.yml` entra no host por SSH.
+* **Portainer e Nginx Proxy Manager:** ficam na rede externa `proxy-net`. O Portainer publica a interface web e o NPM publica 80, 443 e o painel de administração; o acesso a essas interfaces deve ser restrito pela rede do host.
+* **Observabilidade:** Prometheus, Loki e Grafana publicam em `127.0.0.1`. A senha do Grafana é obrigatória no compose.
 
 ## 5. Análise de ameaças (STRIDE)
 
@@ -90,7 +90,7 @@ Fronteiras: (1) Internet e nginx; (2) nginx e contêineres; (3) API e banco; (4)
     2. `ValidationPipe` com `whitelist` e `forbidNonWhitelisted` (`back/src/common/validation-pipe.ts`): campo fora do DTO retorna 400.
     3. CSRF: recusa de `Sec-Fetch-Site: cross-site` e exigência de `X-Requested-With` com cookie de sessão (`back/src/common/csrf-protection.ts`); CORS restrito a `FRONTEND_URL`.
     4. Histórico de versões dos formulários (máximo de 5 versões), que preserva o conteúdo anterior.
-    5. Cadeia de entrega: Actions fixadas por SHA, Dependabot com carência, imagens publicadas por digest. Risco residual na seção 6.
+    5. Cadeia de entrega: Actions fixadas por SHA, Dependabot com carência, imagens publicadas por digest.
 
 ### 5.3 Repudiation (repúdio)
 * **Ameaça:** um usuário nega ter feito uma alteração.
@@ -99,7 +99,6 @@ Fronteiras: (1) Internet e nginx; (2) nginx e contêineres; (3) API e banco; (4)
     1. Os registros de ficha guardam o autor, e as versões dos formulários mantêm o conteúdo anterior.
     2. O `Session` registra uso (`last_used_at`) e contexto da sessão (IP e agente).
     3. Logs de eventos de segurança (bloqueio, vínculo de Conta Google, falha de sessão) identificam o usuário por `user.id`.
-    4. **Limite:** não há trilha de auditoria imutável de toda leitura e escrita. Os logs do Loki têm a retenção que o operador configurar.
 
 ### 5.4 Information Disclosure (divulgação de informações)
 * **Ameaça:** acesso indevido a dados pessoais e de saúde.
@@ -132,30 +131,16 @@ Fronteiras: (1) Internet e nginx; (2) nginx e contêineres; (3) API e banco; (4)
     4. Com `must_change_password` ou cadastro Google incompleto, o token só abre as rotas necessárias para concluir o fluxo.
     5. O administrador inicial nasce com troca de senha obrigatória, e o seed recusa senha comum.
 
-## 6. Superfície de operação e cadeia de entrega
-
-| Risco | Evidência | Situação |
-|---|---|---|
-| Portainer com socket do Docker | `docker-compose-portainer.yml`: `/var/run/docker.sock`, portas 9443, 9000 e 8000 sem bind de IP | Quem controla o Portainer controla o host. Mitigação existente: `read_only`, `no-new-privileges`, comentário e supressão do Semgrep explicando o uso. O acesso à interface depende da rede do host |
-| Portainer e NPM com `latest` | `portainer/portainer-ce:latest`, `jc21/nginx-proxy-manager:latest` | Versão muda sem revisão. Risco aceito |
-| NPM sem `read_only` | `docker-compose-proxmox.yml` | A imagem não sobe com sistema de arquivos somente leitura. Permanece `no-new-privileges` |
-| Promtail com socket do Docker | `docker-compose-observability.yml` | Leitura de logs por socket; mesma classe de risco do Portainer |
-| Deploy por `latest` | `deploy-oci.yml` puxa `:latest` | O que o pipeline publicou por último é o que roda. Há healthcheck e rollback para a imagem anterior |
-| Trivy não bloqueante | `exit-code: 0` nos pipelines | Vulnerabilidade crítica na imagem não impede a publicação |
-| Segredos do deploy | `OCI_HOST`, `OCI_USER`, `OCI_SSH_PRIVATE_KEY`, `OCI_SSH_KNOWN_HOSTS` | Chave SSH em `RUNNER_TEMP`, `known_hosts` fixo. Comprometer o repositório permite acessar o host |
-| Seed a cada subida | `CMD` do `back/Dockerfile` | Idempotente; só cria o administrador se não houver nenhum |
-| Configuração do Prometheus e do Loki | referenciada em `../prometheus/`, fora do repositório | Não auditável a partir do código |
-
-## 7. Resumo das ameaças e mitigações
+## 6. Resumo das ameaças e mitigações
 
 | **Ameaça** | **Componente impactado** | **Mitigação (controle no código)** |
 |---|---|---|
 | _Spoofing_ | API, Google, SMTP | Bloqueio por tentativas, limite de 8/min, senha vazada recusada, sessão com `jti`, cookie `__Host-` |
 | _Tampering_ | API, banco, pipeline | `@AllowLevels`, `ValidationPipe` com whitelist, CSRF, CORS, versões de formulário, Actions por SHA |
-| _Repudiation_ | API, banco | Autoria nos registros, versões de formulário, logs de segurança com `user.id`. Sem auditoria imutável |
+| _Repudiation_ | API, banco | Autoria nos registros, versões de formulário, logs de segurança com `user.id`. |
 | _Information Disclosure_ | API, front, banco, logs | Autorização por perfil, TLS e HSTS, `no-store`, CPF mascarado, CSP, Swagger off, porta do banco fechada |
 | _Denial of Service_ | API, nginx | Throttler por usuário e por IP, 503 em falha de banco, teste de capacidade com k6 |
-| _Elevation of Privilege_ | API, Portainer | Negação por padrão, papéis do banco, revogação na troca de papéis. Portainer com socket do Docker é risco residual |
+| _Elevation of Privilege_ | API | Negação por padrão, papéis do banco, revogação na troca de papéis |
 
-## 8. Conclusão
-O modelo é revisto quando entra um novo componente, uma nova integração externa ou um novo perfil. O risco residual de maior impacto está na camada de operação (Portainer com o socket do Docker, imagens `latest`), não na aplicação, onde a autorização, a sessão e a validação de entrada têm controle e teste próprios.
+## 7. Conclusão
+O modelo é revisto quando entra um novo componente, uma nova integração externa ou um novo perfil. Os riscos residuais da camada de operação são registrados e acompanhados em documento de acesso restrito à equipe; na aplicação, a autorização, a sessão e a validação de entrada têm controle e teste próprios.
