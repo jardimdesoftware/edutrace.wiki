@@ -1,97 +1,82 @@
 ## 1. Introdução
 
-Este documento tem como objetivo orientar times de desenvolvimento, operações e segurança na adoção de práticas DevSecOps, promovendo a integração da segurança em todas as etapas do ciclo de vida do software. Ao adotar este guia, buscamos reduzir riscos, melhorar a qualidade do código e garantir entregas mais seguras e ágeis.
+Este documento descreve como o EduTrace aplica DevSecOps: quais verificações de segurança rodam, em que momento do ciclo de vida e o que cada uma bloqueia. Os detalhes de cada workflow estão em [CI/CD e Deploy](CI-CD-e-Deploy).
 
 ## 2. Princípios DevSecOps
 
 - Segurança como responsabilidade compartilhada
-- Automação de verificações de segurança
+- Automação das verificações
 - Correção rápida de vulnerabilidades
-- Cultura de colaboração
 - Monitoramento contínuo
 
-## 3. Integração no Ciclo de Vida do Software
+## 3. Controles por etapa
 
-| Etapa               | Práticas DevSecOps                                     |
-|---------------------|---------------------------------------------------------|
-| Planejamento        | Análise de riscos, definição de requisitos de segurança  |
-| Desenvolvimento     | Linting seguro, SAST (Static Application Security Testing) |
-| Build               | Gerenciamento de dependências, verificação de pacotes    |
-| Teste               | Testes automatizados de segurança (DAST, fuzzing)        |
-| Deploy              | Lançamento da aplicação na nuvem de forma automatizada   |
-| Operação            | Monitoramento, auditoria, alertas                        |
+| Etapa | Controle real |
+|---|---|
+| Planejamento | Issues no GitHub com template; segurança segue OWASP ASVS, Cheat Sheets e WSTG |
+| Desenvolvimento | ESLint (`lint:check` no back, `lint` no front), Semgrep, branch por escopo e PR para `main` |
+| Build | `npm ci`, `nest build` e `next build` no gate de PR; Dependabot para dependências e actions |
+| Teste | Jest no back, `node --test` no front, smoke test do seed, verificações de imagem Docker; k6 para carga |
+| Publicação | Imagens no GHCR com SBOM e proveniência mínima, scan Trivy |
+| Deploy | SSH no host OCI com chave e `known_hosts` fixos, healthcheck e rollback automático |
+| Operação | OWASP ZAP semanal contra produção; Semgrep semanal |
 
-## 4. Ferramentas Recomendadas
+## 4. Ferramentas em uso
 
-| Categoria                  | Ferramentas                          |
-|---------------------------|--------------------------------------|
-| SAST                      | SonarQube, Semgrep                   |
-| DAST                      | OWASP ZAP, Burp Suite                |
-| Gerenciamento de dependências | Snyk, Dependabot                     |
-| Container Security        | Trivy, Anchore, Docker Scout         |
-| IaC Security              | Checkov, tfsec                       |
-| CI/CD                     | GitHub Actions, GitLab CI, Azure Pipelines |
-| Monitoramento             | Prometheus, Grafana, ELK, Falco      |
+| Categoria | Ferramenta | Como está configurada | Bloqueia? |
+|---|---|---|---|
+| SAST | Semgrep 1.177.0 | `semgrep scan --config auto`, em PR, push em `main` e agenda semanal (domingo 00:30 UTC); SARIF enviado ao GitHub | Não (sem `--error`) |
+| DAST | OWASP ZAP baseline | `zaproxy/action-baseline` com `.zap/rules.tsv`, agenda semanal (domingo 00:00 UTC) contra produção; abre issue com o relatório | Não (nenhuma regra `FAIL`; `-I`) |
+| Imagem | Trivy | Severidades CRITICAL e HIGH na imagem publicada, com `exit-code: 0` | Não |
+| SBOM | Trivy (CycloneDX) e BuildKit | `sbom: true` e `provenance: mode=min` em todo build; SBOM CycloneDX gerado pelo `publish-docker.yml`, retido por 90 dias | Não se aplica |
+| Dependências | Dependabot | Back, front e GitHub Actions, semanal (segunda, 06:00 em São Paulo), cooldown de 7 dias, até 10 PRs abertos | Não |
+| Testes | Jest, `node --test`, k6 | Jest e `node --test` no gate de PR; k6 manual | Jest e `node --test` bloqueiam via `pr-checks-result` |
 
-## 5. Boas Práticas
+Ferramentas que o projeto não usa: SonarQube (o bloco existe comentado no `backend-pipeline.yml`), Snyk, Burp Suite, Docker Hub, Checkov, tfsec, Falco e ELK.
 
-- Usar branches protegidos e políticas de pull request com revisão obrigatória
-- Aplicar verificações de segurança no pipeline de CI/CD
-- Fazer scans periódicos em containers e infraestrutura
-- Manter bibliotecas e pacotes sempre atualizados
-- Realizar treinamentos regulares sobre segurança para o time
-- Adotar o princípio do menor privilégio
+### 4.1 Regras do ZAP
+
+O arquivo `.zap/rules.tsv` define a ação por alerta:
+
+- **WARN:** 10202 (CSRF), 10038 (CSP) e 10010 (cookie sem `HttpOnly`).
+- **IGNORE:** 10055 (CSP com `unsafe-inline`, necessário pelo SweetAlert2), 90004, 10109 e 10049 (informativos).
+- **FAIL:** nenhuma.
+
+Por isso o workflow não falha por alertas: o resultado é a issue `OWASP ZAP Security Scan Report`, que precisa ser lida e tratada.
+
+### 4.2 Limitações do Semgrep
+
+`--config auto` baixa as regras do registro a cada execução, e não há arquivo de regras versionado. O conjunto de regras, e portanto os achados, pode mudar sem alteração no código. As evidências da varredura de 30/09/2026 estão em `docs/security/evidence/`.
+
+## 5. Controles do pipeline
+
+- **Actions pinadas por SHA:** toda `uses:` precisa de SHA de 40 caracteres, e o job `ci-dependencies-check` do `pr-checks.yml` reprova o PR que violar isso. O Dependabot atualiza os pins.
+- **Cooldown de 7 dias** em cada entrada do `dependabot.yml`, também validado pelo `ci-dependencies-check`.
+- **Checkout com `persist-credentials: false`** e jobs com permissão de escrita sem `npm`, conferidos pelo mesmo job.
+- **Permissões mínimas:** os pipelines de release declaram `contents: read` no topo e elevam por job (`contents: write`, `packages: write`).
+- **Imagens verificadas no PR:** ausência de `.env`, execução sem root, cabeçalhos de segurança e CORS.
+- **Builds nativos:** amd64 e arm64 em runners nativos; o uso de QEMU é proibido pelo gate.
+- **Proteção da `main`:** o único check exigido é `pr-checks-result`. O gate não impõe limite de cobertura; a cobertura do back só alimenta o badge do README. Regras adicionais da branch (revisão obrigatória, por exemplo) são configuradas no GitHub e não ficam registradas no repositório.
+- **Não existe `CODEOWNERS`.**
 
 ## 6. Pipeline de CI/CD
 
-Com base nos elementos anterirores essa é a estrututra que deve guiar o time de desenvolvimento do **pe-estudantes**. A entrega e integração contínua são práticas fundamentais no ciclo de desenvolvimento de software moderno. Elas viabilizam o desenvolvimento iterativo, garantindo que novas funcionalidades sejam testadas e entregues com rapidez e confiabilidade. Com essa abordagem, asseguramos que cada entrega siga critérios rigorosos de qualidade e segurança, o que fortalece a estabilidade das versões em produção e aumenta a confiança dos times e usuários. Além disso, essa prática permite identificar e corrigir falhas com agilidade, promovendo um ciclo de desenvolvimento colaborativo, seguro e eficiente.
+O fluxo completo está em [CI/CD e Deploy](CI-CD-e-Deploy). Em resumo:
 
-### 6.1 User Stories
+1. O desenvolvedor abre um PR para `main` a partir de uma branch por escopo.
+2. O `pr-checks.yml` roda lint, testes, build, migrations, seed, verificações de imagem e de consistência da configuração (compose de desenvolvimento, exemplo de ambiente do back, `.gitignore` do front, Postgres do CI igual ao da produção, template de PR). `pr-checks-result` libera o merge.
+3. O merge dispara `backend-pipeline` e/ou `frontend-pipeline`, que publicam as imagens no GHCR (com SBOM, proveniência mínima e Trivy) e criam a release.
+4. O `deploy-oci.yml` implanta a imagem `latest` no host OCI por SSH, valida com healthcheck e faz rollback se falhar. A configuração do nginx (`server_tokens off`) é reaplicada a cada deploy.
+5. Semgrep e ZAP rodam semanalmente; testes de carga k6 são manuais, com confirmação.
 
-O processo tem início com o Product Owner (PO) criando User Stories que são registradas como issues no GitHub. Essas histórias descrevem claramente as funcionalidades e requisitos do sistema, oferecendo ao time de desenvolvimento uma visão alinhada das demandas. O uso das issues no GitHub permite organizar o backlog e acompanhar o progresso de maneira eficiente e transparente.
+## 7. Monitoramento
 
-### 6.2 Desenvolvimento
+O repositório inclui `docker-compose-observability.yml` com Prometheus, Loki, Promtail e Grafana (portas ligadas a `127.0.0.1`). Os arquivos de configuração referenciados por ele (`../prometheus/...`) ficam fora do repositório.
 
-Nesta fase, a equipe de desenvolvimento realiza commits de código em branches específicas, baseadas nas issues criadas. O fluxo segue o GitHub Flow, onde:
+## 8. Boas práticas adotadas
 
-- Cada nova funcionalidade ou correção de bug é feita em uma branch separada.
-- Após o desenvolvimento, a equipe abre um Pull Request (PR), que será revisado por outros desenvolvedores para garantir a qualidade do código.
-- Se aprovado, o código é mesclado ao branch principal (Main).
-
-Esse processo promove uma abordagem colaborativa, permitindo que o código passe por revisão antes de ser integrado à base de código principal.
-
-### 6.3 Testes e Build Pack
-
-Durante o processo de integração contínua, as GitHub Actions são acionadas automaticamente sempre que um novo commit é realizado ou um Pull Request é criado. Elas são responsáveis por automatizar as tarefas de:
-
-- **Lint**: Validação do estilo de código utilizando ferramentas como o ESLint.
-- **SAST (Static Application Security Testing)**: A análise de segurança estática é realizada pelo SonarQube, que verifica vulnerabilidades no código sem executar o sistema.
-- **Build de Imagem**: Após a verificação de estilo e segurança, é feito o build da imagem da aplicação.
-
-A imagem gerada passa por uma série de testes automatizados que garantem a qualidade do sistema:
-
-- **Testes Unitários**: Verificam o funcionamento correto de unidades individuais de código (funções, classes, etc.).
-- **Testes de Integração**: Avaliam a interação entre diferentes partes do sistema.
-- **Testes de Sistema (End-to-End)**: Simulam a experiência do usuário ao utilizar o sistema completo.
-- **Testes de Performance**: Medem o desempenho da aplicação sob diferentes cargas.
-
-Após os testes, a imagem é analisada com as ferramentas **Snyk** e **Trivy**, que realizam a varredura em busca de vulnerabilidades conhecidas em dependências e containers.
-
-O **OWASP ZAP (Zed Attack Proxy)** é utilizado para realizar o **DAST**, testando a segurança da aplicação em execução e identificando vulnerabilidades dinâmicas.
-
-A imagem aprovada é então enviada para o **Docker Hub**, que serve como Container Registry, armazenando as versões prontas da aplicação para o deploy.
-
-### 6.4 Deploy e Monitoramento
-
-O deploy da aplicação ocorre na **Cloud** (não definida), que fornece a infraestrutura necessária para execução da aplicação em produção. Após o deploy, o sistema entra em fase de **monitoramento contínuo** com **Grafana + Prometheus**.
-
-- O **Prometheus** coleta dados de performance e uso de recursos da aplicação.
-- O **Grafana** permite a visualização dos dados com dashboards personalizados e alertas em tempo real.
-
-Essa abordagem ajuda a rastrear o desempenho, identificar falhas e manter a segurança da aplicação em produção de forma proativa.
-
-## 7. Conclusão
-
-Este guia fornece uma base sólida para estruturar pipelines modernos, com automações eficazes e ferramentas especializadas que reforçam a qualidade do código e a resiliência da aplicação em produção. A aplicação contínua dessas práticas contribui não apenas para a segurança técnica, mas também para a maturidade organizacional no tratamento de riscos e resposta a incidentes.
-
-DevSecOps não é apenas uma metodologia, mas um compromisso contínuo com a excelência em engenharia de software segura.
+- Usar PR para `main` com o gate `pr-checks-result` obrigatório
+- Manter dependências e actions atualizadas pelo Dependabot, com cooldown
+- Não mostrar versão de servidor (`server_tokens off`) e manter os cabeçalhos de segurança no Next.js e no Helmet; veja `docs/security/reverse-proxy.md`
+- Aplicar o princípio do menor privilégio nas permissões dos workflows e nos containers (usuário `node`, `no-new-privileges`)
+- Tratar os achados do ZAP e do Semgrep, que não bloqueiam o merge, como pendências a corrigir
