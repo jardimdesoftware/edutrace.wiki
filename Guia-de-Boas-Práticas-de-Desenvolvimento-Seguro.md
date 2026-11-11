@@ -72,13 +72,13 @@ A referência é a OWASP: o **OWASP ASVS 5.0** (com o número do requisito), as 
 |---|---|---|
 | Dependabot | `.github/dependabot.yml` | PRs semanais, com carência de 7 dias para versões novas |
 | Actions fixadas por SHA | `pr-checks.yml`, job `ci-dependencies-check` | PR que usa `uses:` sem SHA falha |
-| Trivy nas imagens | `backend-pipeline.yml`, `frontend-pipeline.yml` | Relata CRITICAL e HIGH, mas **não bloqueia** (`exit-code: 0`) |
+| Trivy nas imagens | `backend-pipeline.yml`, `frontend-pipeline.yml` | Relata CRITICAL e HIGH; roda com `exit-code: 0`, então o resultado é publicado e não interrompe a esteira |
 | SBOM CycloneDX | `publish-docker.yml`, job `sbom` | Inventário do back e do front, retido por 90 dias |
 | Semgrep | `.github/workflows/semgrep.yml` | Semanal e manual, `--config auto`, SARIF no GitHub. Não bloqueia PR |
 | OWASP ZAP baseline | `.github/workflows/owasp-zap.yml` | Semanal e manual, contra produção, relatório em issue. Regras em `.zap/rules.tsv`, nenhuma em FAIL |
 | Lint, build e testes | `pr-checks.yml` | Gate de PR (`pr-checks-result`) |
 
-Não há `npm audit` no CI: a verificação de dependências vem do Dependabot e do Trivy, e este último só informa. Toda supressão do Semgrep (`nosemgrep`) leva comentário com o motivo.
+Não há `npm audit` no CI: a verificação de dependências vem do Dependabot e do Trivy. Toda supressão do Semgrep (`nosemgrep`) leva comentário com o motivo.
 
 ## 11. Regra de teste para controle de segurança
 
@@ -89,6 +89,4 @@ Uma correção de segurança também não pode abrir outra brecha: o controle no
 ## 12. Limitações conhecidas
 
 * A CSP da API só é aplicada em produção, porque bloquearia a interface do Swagger.
-* O Portainer e o Nginx Proxy Manager usam a tag `latest`, e o Portainer monta o socket do Docker (ver [Modelagem-de-Ameaças](Modelagem-de-Ameaças)).
-* O deploy de produção usa a tag `latest` das imagens. O workflow não implanta uma versão específica.
 * O ZAP roda em modo passivo (baseline) e nenhum alerta derruba o job.
