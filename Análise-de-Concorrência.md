@@ -1,3 +1,5 @@
+*Documento de planejamento de abril de 2025. O estado atual do sistema está em [Home](Home).*
+
 ## 1. Introdução
 O objetivo deste documento é descrever a análise de concorrência, comparando diferentes sistemas de prontuário eletrônico disponíveis no mercado, analisando suas funcionalidades, usabilidade e custo. A comparação foi realizada com base em pesquisa de mercado e informações de sites oficiais.
 
