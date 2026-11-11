@@ -74,7 +74,7 @@ flowchart TD
   2. `run-tests`: `jest --coverage` e extração da cobertura de linhas.
   3. `update-coverage-badge`: troca o marcador `<!-- COVERAGE_BADGE -->` do README e grava o arquivo na branch padrão pela API.
   4. `docker-build`: matriz amd64 (`ubuntu-24.04`) e arm64 (`ubuntu-24.04-arm`), com `push-by-digest`, `sbom: true` e `provenance: mode=min`. Os digests seguem como artefato por 1 dia.
-  5. `docker-publish`: `docker buildx imagetools create` monta o manifesto multi-arquitetura com as tags `<versão>` e `latest`, e roda o Trivy (CRITICAL e HIGH) com `exit-code: 0`, ou seja, **não bloqueante**.
+  5. `docker-publish`: `docker buildx imagetools create` monta o manifesto multi-arquitetura com as tags `<versão>` e `latest`, e roda o Trivy (CRITICAL e HIGH) com `exit-code: 0`: o resultado é publicado e não interrompe a esteira.
   6. `create-release`: `gh release create` com `--verify-tag --generate-notes`; o selo `Latest` só vai para a versão mais alta.
 - **Jobs do front:** `prepare-tag`, `docker-build`, `docker-publish` e `create-release`. Não há job de testes nem de cobertura, porque lint, testes e build do front rodam só no `pr-checks.yml`. O build recebe só `APP_VERSION`; a URL da API chega ao navegador em runtime por `API_URL` (`docker-entrypoint.sh`), e o `front/Dockerfile` não declara `ARG NEXT_PUBLIC_API_EDU_TRACE`.
 - **Imagens:** `ghcr.io/<owner>/edutrace-backend` e `ghcr.io/<owner>/edutrace-frontend`.
@@ -92,7 +92,7 @@ flowchart TD
   4. **Frontend:** mesma lógica com `next-app`.
 - **Healthcheck:** 18 tentativas com intervalo de 10 s (até 3 minutos). O backend é validado em `https://edutrace.ruancarvalho.me/api/` e o frontend em `https://edutrace.ruancarvalho.me/`.
 - **Rollback:** se o `up` ou o healthcheck falhar, o script retaga a imagem anterior (capturada antes do `pull`) como `:latest`, recria o serviço com `--force-recreate` e encerra com erro.
-- **Limitação:** o deploy usa sempre `:latest`. O workflow não permite implantar uma versão específica.
+- O deploy puxa a tag `:latest`; o rollback volta para a imagem que estava em execução.
 - **Secrets:** `OCI_HOST`, `OCI_USER`, `OCI_SSH_PRIVATE_KEY`, `OCI_SSH_KNOWN_HOSTS`.
 
 ### 3.4 `publish-docker.yml` (publicação manual com SBOM)
@@ -142,10 +142,12 @@ flowchart TD
 
 **Workflows:** `k6-production.yml` roda `tests/load/production-public.test.js` e `k6-capacity-production.yml` roda `capacity.js`. Ambos são só `workflow_dispatch`, exigem marcar `confirm_production`, usam o environment `production` e a imagem `grafana/k6:1.8.2`. O resumo JSON vai como artefato (`k6-edutrace-production-<run_id>` e `k6-edutrace-capacity-<run_id>`) com retenção de 90 dias. Sem `BASE_URL`, o alvo padrão é `https://edutrace.ruancarvalho.me`. O `capacity.js` leva até 200 usuários virtuais à produção.
 
-**Como rodar localmente** (o k6 não lê `.env`; passe as variáveis com `-e` ou `export`):
+**Como rodar localmente** (o k6 não lê `.env`; ele lê as credenciais de `__ENV`, que o k6 preenche a partir do ambiente do shell, então a senha não precisa ir na linha de comando):
 
 ```bash
-k6 run -e BASE_URL=http://localhost:3000 -e ADMIN_EMAIL=<email> -e ADMIN_PASSWORD=<senha> k6/tests/smoke/smoke.test.js
+read -rs ADMIN_PASSWORD && export ADMIN_PASSWORD
+export ADMIN_EMAIL=<email>
+k6 run -e BASE_URL=http://localhost:3000 k6/tests/smoke/smoke.test.js
 ```
 
 Cenário público em container:
