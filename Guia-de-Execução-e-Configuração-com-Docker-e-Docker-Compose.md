@@ -172,17 +172,18 @@ Diferenças em relação ao desenvolvimento:
 - As redes `observability-net` e `management-net` são externas e precisam existir (`docker network create observability-net` e `docker network create management-net`).
 - `GF_SECURITY_ADMIN_PASSWORD` é obrigatória: o compose recusa subir sem ela.
 - O Grafana publica a porta 3000 em `127.0.0.1`, a mesma do front no Caminho A; as duas stacks não sobem ao mesmo tempo na mesma máquina.
-- O Promtail monta `/var/run/docker.sock`.
 
 ```bash
-GF_SECURITY_ADMIN_PASSWORD=<senha-forte> docker compose -f docker-compose-observability.yml up -d
+# arquivo grafana.env (fora do repositório, não versionado) com a linha:
+#   GF_SECURITY_ADMIN_PASSWORD=<senha-forte>
+docker compose --env-file grafana.env -f docker-compose-observability.yml up -d
 ```
 
 Esta seção foi conferida contra os arquivos de compose, sem subir a stack.
 
 ## Portainer
 
-`docker-compose-portainer.yml` sobe o `portainer/portainer-ce:latest` (imagem sem versão fixada) nas portas 9443, 9000 e 8000, com `/var/run/docker.sock` montado. Usa a rede externa `proxy-net`, que precisa existir (`docker network create proxy-net`).
+`docker-compose-portainer.yml` sobe o `portainer/portainer-ce:latest` e publica a interface web do Portainer; restrinja o acesso pela rede do host. Usa a rede externa `proxy-net`, que precisa existir (`docker network create proxy-net`).
 
 ```bash
 docker compose -f docker-compose-portainer.yml up -d
@@ -190,7 +191,7 @@ docker compose -f docker-compose-portainer.yml up -d
 
 ## Nginx Proxy Manager (Proxmox)
 
-`docker-compose-proxmox.yml` sobe o `jc21/nginx-proxy-manager:latest` (imagem sem versão fixada) nas portas 80, 443 e 81 (painel), com volumes para dados e certificados Let's Encrypt, na rede externa `proxy-net`. O container não usa `read_only`, porque a imagem não inicia com o sistema de arquivos somente leitura.
+`docker-compose-proxmox.yml` sobe o `jc21/nginx-proxy-manager:latest` nas portas 80 e 443, e publica o painel de administração (restrinja o acesso pela rede do host), com volumes para dados e certificados Let's Encrypt, na rede externa `proxy-net`.
 
 ```bash
 docker compose -f docker-compose-proxmox.yml up -d
