@@ -1,3 +1,5 @@
+*Documento de planejamento de março de 2025. O estado atual do sistema está em [Home](Home).*
+
 ## 1. Introdução
 ### 1.1 Contexto
 A inclusão de estudantes com necessidades educacionais específicas é um desafio constante nas instituições de ensino. Atualmente, a documentação desses alunos é armazenada de forma pouco segura, permitindo acessos indevidos e comprometendo a privacidade dos estudantes. Além disso, a falta de um sistema integrado dificulta o acompanhamento pedagógico e de saúde, prejudicando a qualidade do suporte oferecido.
@@ -36,7 +38,7 @@ Desenvolver um sistema de prontuário eletrônico seguro e responsivo para armaz
 ### 5.1 Escopo Inclusões 
 * Desenvolvimento de um sistema web responsivo para cadastros e consultas de dados dos estudantes.
 * Controle de acesso baseado em perfis de usuários (gestores, professores, profissionais da saúde, famílias).
-* Registro estruturado do plano de ensino individualizado (PEI) e histórico acadêmico.
+* Registro estruturado do plano educacional individualizado (PEI) e histórico acadêmico.
 * Módulo para documentação de crises e surtos.
 * Ferramenta de comentários colaborativos para acompanhamento dos alunos.
 * Armazenamento seguro de laudos e documentos.
