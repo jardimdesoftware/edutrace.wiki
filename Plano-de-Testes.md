@@ -1,3 +1,18 @@
+*Documento de planejamento de junho de 2025. O estado atual do sistema está em [Home](Home).*
+
+## Estado atual dos testes
+
+Este plano registra a primeira bateria de testes unitários. Os módulos `levels`, `phases` e `plans-education` não existem mais no back-end. Os módulos atuais incluem `pei-entries`, `aee-plans` e `case-studies`. Os testes de hoje cobrem:
+
+| Camada | Ferramenta | Onde |
+|---|---|---|
+| Back-end (unitários) | Jest, com `PrismaService` mockado | `back/test/<módulo>/`, espelhando `back/src` |
+| Front-end (unitários) | `node --test` | `front/src/**/*.test.ts` |
+| Carga e capacidade | k6 | `k6/` |
+| Segurança dinâmica | OWASP ZAP (baseline) | `.github/workflows/owasp-zap.yml` |
+
+O gate de PR (`pr-checks.yml`) executa lint, build e testes do back e do front. Detalhes em [CI/CD e Deploy](CI-CD-e-Deploy). O conteúdo abaixo é o plano original.
+
 # Plano de Testes Unitários
 
 ## Introdução
