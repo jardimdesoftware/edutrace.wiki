@@ -1,648 +1,216 @@
----
+# Guia de Execução e Configuração com Docker e Docker Compose
 
-# 🐳 Guia de Execução e Configuração com Docker e Docker Compose
+Este guia leva do clone do repositório até o EduTrace funcionando, de duas formas: **Caminho A** (tudo em containers, desenvolvimento) e **Caminho B** (back e front na máquina, só o Postgres em container ou nativo). Depois descreve a execução em produção e as stacks auxiliares (observabilidade, Portainer, Nginx Proxy Manager). A lista completa de variáveis está em [Variáveis de Ambiente](Variáveis-de-Ambiente).
 
-Este documento descreve o processo completo para configurar e executar o ambiente do projeto **Edutrace (pe-estudantes)** utilizando **Docker** e **Docker Compose**. Ele inclui a construção de containers para o frontend (Next.js), backend (NestJS) e banco de dados (PostgreSQL), tambem possui uma opção de execução local sem containers, além das stacks de observabilidade, gerenciamento e proxy reverso.
+## Pré-requisitos
 
+| Item | Versão | Para quê |
+|---|---|---|
+| Git | qualquer recente | clonar o repositório |
+| Docker com Compose v2 | Docker 28 e Compose 2.39 foram testados | Caminho A, e Postgres do Caminho B. O compose usa `!reset` e `condition: service_healthy`, que exigem Compose v2 |
+| Node.js 24 e npm 11 | Node 24 (as imagens usam `node:24-alpine3.22`) | só Caminho B. O projeto não declara `engines` nem `.nvmrc` |
+| Hardware | 8 GB de RAM e 10 GB livres em disco | build das imagens e `node_modules` |
 
-## 📦 Pré-requisitos
+**Tempos esperados** (medidos em um PC com Windows 11):
 
-Antes de iniciar, verifique se os seguintes requisitos estão instalados em sua máquina:
+- `npm ci` do back: cerca de 8 minutos. `npm ci` do front: cerca de 12 minutos.
+- Primeira subida do Caminho A: o build das duas imagens e o seed fazem a API levar **2 a 3 minutos** para abrir a porta.
 
-- [Docker](https://www.docker.com/products/docker-desktop)
-- [Docker Compose](https://docs.docker.com/compose/)
-- [Node.js](https://nodejs.org/) **para execução SEM Docker**
-
-## 💻 Requisitos de Hardware
-
-- **Processador** com suporte à virtualização (para Docker)
-- **Memória RAM:** 8 GB ou superior
-- **Espaço em disco:** 10 GB livres
-
-## 📁 Estrutura de Pastas Esperada
-
-```
-/
-├── back/
-│   ├── Dockerfile
-│   └── (código NestJS, Prisma ORM e arquivos relacionados)
-│
-├── front/
-│   ├── Dockerfile
-│   ├── docker-entrypoint.sh
-│   └── (projeto Next.js e arquivos relacionados)
-│
-├── .env.example
-├── docker-compose.yml                # Ambiente de desenvolvimento (build local)
-├── docker-compose-prod.yml           # Ambiente de produção (imagens GHCR)
-├── docker-compose-observability.yml  # Stack de observabilidade
-├── docker-compose-portainer.yml      # Stack de gerenciamento (Portainer)
-└── docker-compose-proxmox.yml        # Stack de proxy reverso (Nginx Proxy Manager)
-```
-
-
-## 🌐 Dockerfile Frontend
-
-Configuração do Dockerfile para imagem do frontend (Next.js):
-
-```dockerfile
-# Stage 1: Build the Next.js application
-FROM node:24-alpine3.22 AS builder
-
-WORKDIR /app
-
-COPY package*.json ./
-RUN npm ci
-
-COPY . .
-
-RUN npm run build
-
-# Stage 2: Production image
-FROM node:24-alpine3.22 AS runner
-
-WORKDIR /app
-
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/package*.json ./
-RUN npm ci --production
-
-RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
-
-EXPOSE 3000
-ENTRYPOINT ["/app/entrypoint.sh"]
-CMD ["npm", "start"]
-```
-
-O frontend utiliza um docker-entrypoint.sh que injeta a variável `API_URL` em runtime (sem necessidade de rebuild):
+## Clone
 
 ```bash
-#!/bin/sh
-set -e
-
-cat > /app/public/runtime-config.js <<EOF
-window.__ENV__ = window.__ENV__ || {};
-window.__ENV__.API_URL = "${API_URL}";
-EOF
-
-exec "$@"
+git clone https://github.com/jardimdesoftware/edutrace.git edutrace
+cd edutrace
 ```
 
-Isso significa que a `API_URL` pode ser alterada apenas recriando o container, sem precisar rebuildar a imagem.
+Arquivos de interesse na raiz:
 
-## 🔄 Como alterar a API em RUNTIME
-
-O frontend lê a URL da API em runtime usando a variável `API_URL`, gravada no arquivo `front/public/runtime-config.js` durante o start do container (`front/docker-entrypoint.sh`).
-
-### Alterar API em runtime com Docker (sem rebuild)
-
-1. Edite o `.env` na raiz e altere:
-
-```dotenv
-API_URL=http://nova-url-da-api:porta
+```text
+docker-compose-dev.yml            # desenvolvimento, build local das imagens
+docker-compose-prod.yml           # produção, imagens do GHCR
+docker-compose-observability.yml  # Prometheus, Loki, Promtail, Grafana
+docker-compose-portainer.yml      # Portainer
+docker-compose-proxmox.yml        # Nginx Proxy Manager
+.env.development.example          # modelo do ambiente de desenvolvimento
+.env.production.example           # modelo do ambiente de produção
+back/.env.local.example           # modelo do back sem Docker
+front/.env.local                  # versionado, aponta a API para http://localhost:3001
 ```
 
-2. Recrie apenas o container do frontend (use o arquivo compose correspondente ao ambiente):
+## Caminho A: Docker em desenvolvimento
+
+### 1. Criar o `.env.development`
 
 ```bash
-# Ambiente de desenvolvimento
-docker compose --env-file .env.development -f docker-compose-dev.yml up -d --force-recreate next-app
-
-# Ambiente de produção
-docker compose --env-file .env.production -f docker-compose-prod.yml up -d --force-recreate next-app
-```
-
-3. No navegador, faça um hard refresh (`Ctrl + F5`).
-
-### Alterar API em runtime sem Docker (ambiente local)
-
-No modo `npm run dev`, o frontend usa `NEXT_PUBLIC_API_EDU_TRACE`. Para alterar:
-
-1. Edite `front/.env.local`:
-
-```dotenv
-NEXT_PUBLIC_API_EDU_TRACE=http://nova-url-da-api:porta
-```
-
-2. Reinicie o frontend local:
-
-```bash
-cd front
-npm run dev
-```
-
-⚠ **Ordem de prioridade da URL no frontend:** `window.__ENV__.API_URL` (runtime Docker) → `NEXT_PUBLIC_API_EDU_TRACE` (fallback).
-
-
-## 🔙 Dockerfile Backend
-
-Configuração do Dockerfile para imagem do backend (NestJS + Prisma):
-
-```dockerfile
-FROM node:24-alpine3.22
-
-WORKDIR /usr/src/api
-
-COPY . .
-
-RUN npm install --quiet --no-optional --no-fund --loglevel=error
-
-RUN npm run build
-
-EXPOSE 3000
-
-# CMD final: gera Prisma Client, aplica migrations e roda app
-CMD ["sh", "-c", "npx prisma generate && npx prisma migrate deploy && npm run seed && npm run start:prod"]
-```
-
-Ao iniciar, o container automaticamente:
-1. Gera o Prisma Client
-2. Aplica as migrations pendentes no banco
-3. Executa o seed (cria níveis de acesso e fases iniciais)
-4. Inicia a API em modo produção
-
-
-## 🔑 Variáveis de Ambiente
-
-Antes de configurar o Docker Compose, crie um arquivo .env na raiz do projeto. Use o .env.example como modelo:
-
-```bash
-# Desenvolvimento
 cp .env.development.example .env.development
-
-# Produção
-cp .env.production.example .env.production
 ```
 
-## ✅ Variáveis de Ambiente Necessárias
+Edite o arquivo. Os valores abaixo são **obrigatórios**; sem eles a API não sobe ou o administrador não é criado.
 
-| Variável                     | Descrição                                                                           | Exemplo                                               |
-|------------------------------|-------------------------------------------------------------------------------------|-------------------------------------------------------|
-| `PORT_MACHINE_FRONTEND`      | Porta exposta na máquina host para o frontend                                       | `3000`                                                |
-| `API_URL`                    | URL da API usada em runtime pelo front (via `runtime-config.js`). Pode ser alterada sem rebuild | `http://localhost:3001`                  |
-| `NEXT_PUBLIC_API_EDU_TRACE`  | Fallback legado da URL da API. Manter igual a `API_URL`                             | `http://localhost:3001`                               |
-| `PORT_MACHINE_BACKEND`       | Porta exposta na máquina host para o backend                                        | `3001`                                                |
-| `DATABASE_URL`               | String de conexão com o PostgreSQL (usada pelo Prisma/NestJS)                       | `postgresql://postgres:postgres@postgres-db:5432/appdb` |
-| `NODE_ENV`                   | Ambiente de execução do backend                                                     | `production`                                          |
-| `SECRET_KEY`                 | Chave secreta usada para assinar tokens JWT                                         | `supersecret123`                                      |
-| `PORT_MACHINE_DB`            | Porta exposta na máquina host para o PostgreSQL                                     | `5432`                                                |
-| `POSTGRES_USER`              | Usuário do banco de dados PostgreSQL                                                | `postgres`                                            |
-| `POSTGRES_PASSWORD`          | Senha do usuário do banco de dados                                                  | `postgres`                                            |
-| `POSTGRES_DB`                | Nome do banco de dados PostgreSQL                                                   | `appdb`                                               |
-| `FRONTEND_URL`               | URL do frontend (CORS/redirecionamentos) — **apenas no compose de produção**        | `https://front.edutrace.site`                         |
-| `ADMIN_PASSWORD`             | Senha do admin padrão criado pela seed (se definida, cria `admin@edutrace.com`)    | `Admin@123`                                           |
+| Variável | O que definir |
+|---|---|
+| `POSTGRES_PASSWORD` | senha do Postgres. A mesma senha precisa estar dentro de `DATABASE_URL` (a URL de desenvolvimento é literal e não acompanha `POSTGRES_PASSWORD`) |
+| `DATABASE_URL` | `postgresql://<usuario>:<senha>@postgres-db:5432/<banco>`, com o host `postgres-db` (nome do serviço no compose) |
+| `SECRET_KEY` | `<chave-32+-caracteres>`, diferente do valor de exemplo. A API recusa subir com menos de 32 caracteres ou com o valor de exemplo |
+| `ADMIN_EMAIL` | e-mail do administrador inicial |
+| `ADMIN_CPF` | CPF **válido** (o `00000000000` do exemplo é recusado), só dígitos |
+| `ADMIN_PASSWORD` | `<senha-forte>` com 8 caracteres ou mais e fora da lista de senhas comuns |
+| `PORT_MACHINE_FRONTEND` | porta livre do host para o front, por exemplo `3000` |
+| `PORT_MACHINE_BACKEND` | porta livre do host para a API, por exemplo `3001` |
+| `API_URL` e `NEXT_PUBLIC_API_EDU_TRACE` | `http://localhost:<PORT_MACHINE_BACKEND>` |
+| `FRONTEND_URL` | `http://localhost:3000` |
 
-> Em produção, normalmente apenas as portas do frontend e do proxy reverso ficam públicas. O banco de dados deve ficar acessível somente na rede interna.
+O `docker-compose-dev.yml` publica o front como `${PORT_MACHINE_FRONTEND}:3000` e fixa `PORT=3000` no container, então `PORT_MACHINE_FRONTEND` pode ser qualquer porta livre do host.
 
+SMTP e `GOOGLE_CLIENT_ID` podem ficar com placeholder: a API sobe normalmente, mas recuperação de senha por e-mail e login com Google não funcionam (detalhes em [Variáveis de Ambiente](Variáveis-de-Ambiente)).
 
-## ⚙️ Configuração do Docker Compose para Ambiente de Desenvolvimento
-
-No arquivo docker-compose.yml, os três serviços são definidos com **build local** via Dockerfile:
-
-```yaml
-
-services:
-  nest-app:
-    build:
-      context: ./back
-    container_name: nest-backend
-    ports:
-      - "${PORT_MACHINE_BACKEND}:3000"
-    environment:
-     - PORT=3000
-     - DATABASE_URL=${DATABASE_URL}
-     - NODE_ENV=${NODE_ENV}
-     - SECRET_KEY=${SECRET_KEY}
-     - FRONTEND_URL=${FRONTEND_URL}
-     - ADMIN_PASSWORD=${ADMIN_PASSWORD}
-    networks:
-      - app-net
-      - proxy-net
-    depends_on:
-      postgres-db:
-        condition: service_healthy
-    restart: unless-stopped
-
-  postgres-db:
-    image: postgres:15
-    container_name: postgres-db
-    ports:
-      - "${PORT_MACHINE_DB}:5432"
-    environment:
-     - POSTGRES_USER=${POSTGRES_USER}
-     - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-     - POSTGRES_DB=${POSTGRES_DB}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    networks:
-      - app-net
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
-  next-app:
-    build:
-      context: ./front
-    container_name: next-frontend
-    ports:
-      - "${PORT_MACHINE_FRONTEND}:3000"
-    environment:
-     - PORT=${PORT_MACHINE_FRONTEND}
-     - API_URL=${API_URL}
-     - NEXT_PUBLIC_API_EDU_TRACE=${NEXT_PUBLIC_API_EDU_TRACE}
-    networks:
-      - app-net
-      - proxy-net
-    depends_on:
-      - nest-app
-    restart: unless-stopped
-
-networks:
-  app-net:
-    driver: bridge
-  proxy-net:
-    external: true
-
-volumes:
-  pgdata:
-```
-
-
-## ⚙️ Configuração do Docker Compose para Ambiente de Produção
-
-No arquivo docker-compose-prod.yml, os serviços usam **apenas imagens pré-construídas do GHCR** (sem build local) e **sem rede `proxy-net`**:
-
-```yaml
-services:
-  next-app:
-    image: ghcr.io/ifpebj-ti/front-pe-estudantes:latest
-    container_name: next-frontend
-    ports:
-     - "${PORT_MACHINE_FRONTEND}:3000"
-    environment:
-     - PORT=${PORT_MACHINE_FRONTEND}
-     - API_URL=${API_URL}
-     - NEXT_PUBLIC_API_EDU_TRACE=${NEXT_PUBLIC_API_EDU_TRACE}
-    networks:
-     - app-net
-    depends_on:
-     - nest-app
-    restart: unless-stopped
-
-  nest-app:
-    image: ghcr.io/ifpebj-ti/back-pe-estudantes:latest
-    container_name: nest-backend
-    ports:
-      - "${PORT_MACHINE_BACKEND}:3000"
-    environment:
-     - PORT=3000
-     - DATABASE_URL=${DATABASE_URL}
-     - NODE_ENV=${NODE_ENV}
-     - SECRET_KEY=${SECRET_KEY}
-     - FRONTEND_URL=${FRONTEND_URL}
-     - ADMIN_PASSWORD=${ADMIN_PASSWORD}
-    networks:
-      - app-net
-    depends_on:
-      postgres-db:
-        condition: service_healthy
-    restart: unless-stopped
-
-  postgres-db:
-    image: postgres:15
-    container_name: postgres-db
-    ports:
-      - "${PORT_MACHINE_DB}:5432"
-    environment:
-     - POSTGRES_USER=${POSTGRES_USER}
-     - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-     - POSTGRES_DB=${POSTGRES_DB}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    networks:
-      - app-net
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
-networks:
-  app-net:
-    driver: bridge
-
-volumes:
-  pgdata:
-```
-
-> **Diferenças em relação ao compose de desenvolvimento:**
-> - Usa imagens do GHCR em vez de build local
-> - Não inclui a rede `proxy-net` (compatível com proxy reverso externo)
-> - Backend recebe a variável `FRONTEND_URL` para configuração de CORS
-
-
-## ⚙️ Configuração do Docker Compose para Stack de Observabilidade
-
-No arquivo docker-compose-observability.yml, os serviços de monitoramento são definidos:
-
-```yaml
-version: "3.8"
-
-services:
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: prometheus
-    volumes:
-      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
-    ports:
-      - "9090:9090"
-    networks:
-      - observability-net
-    restart: unless-stopped
-
-  loki:
-    image: grafana/loki:latest
-    container_name: loki
-    command: -config.file=/etc/loki/local-config.yaml
-    ports:
-      - "3100:3100"
-    networks:
-      - observability-net
-    restart: unless-stopped
-
-  promtail:
-    image: grafana/promtail:latest
-    container_name: promtail
-    volumes:
-      - ../prometheus/promtail-config.yml:/etc/promtail/config.yml
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - /var/run/docker.sock:/var/run/docker.sock
-    command: -config.file=/etc/promtail/config.yml
-    depends_on:
-      - loki
-    networks:
-      - observability-net
-    restart: unless-stopped
-
-  grafana:
-    image: grafana/grafana:latest
-    container_name: grafana
-    ports:
-      - "3000:3000"
-    volumes:
-      - grafana_data:/var/lib/grafana
-    depends_on:
-      - prometheus
-      - loki
-    networks:
-      - observability-net
-      - management-net
-    restart: unless-stopped
-
-volumes:
-  grafana_data:
-
-networks:
-  observability-net:
-    external: true
-  management-net:
-    external: true
-```
-
-
-## ⚙️ Configuração do Docker Compose para Stack de Gerenciamento
-
-No arquivo docker-compose-portainer.yml, o serviço do Portainer é definido:
-
-```yaml
-version: '3.8'
-
-services:
-  portainer:
-    image: portainer/portainer-ce:latest
-    container_name: portainer
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    ports:
-      - "9443:9443"  # Interface web HTTPS
-      - "9000:9000"  # Interface web HTTP (opcional)
-      - "8000:8000"  # Agente Portainer
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - portainer_data:/data
-    networks:
-      - proxy-net
-
-networks:
-  proxy-net:
-    external: true
-
-volumes:
-  portainer_data:
-```
-
-
-## ⚙️ Configuração do Docker Compose para Stack do Proxy Reverso (NPM)
-
-No arquivo docker-compose-proxmox.yml, o serviço do Nginx Proxy Manager é definido:
-
-```yaml
-version: '3.8'
-
-services:
-  npm:
-    image: jc21/nginx-proxy-manager:latest
-    container_name: npm
-    restart: unless-stopped
-    ports:
-      - "80:80"    # Tráfego HTTP público
-      - "443:443"  # Tráfego HTTPS público
-      - "81:81"    # Interface de administração do NPM
-    volumes:
-      - npm_data:/data
-      - npm_letsencrypt:/etc/letsencrypt
-    networks:
-      - proxy-net
-
-networks:
-  proxy-net:
-    external: true
-
-volumes:
-  npm_data:
-  npm_letsencrypt:
-```
-
-
-## ⚠️ Redes externas necessárias
-
-Antes de subir algumas stacks, crie as redes externas:
+### 2. Subir
 
 ```bash
-docker network create observability-net
-docker network create management-net
-docker network create proxy-net
+docker compose --env-file .env.development -f docker-compose-dev.yml up --build -d
 ```
 
+Serão criados três containers: `nest-backend` (API), `postgres-db` e `next-frontend`. Não é preciso criar redes externas no desenvolvimento.
 
-## 🚀 Executando o Projeto
+A cada subida, a imagem do back executa `npx prisma migrate deploy && npm run seed && npm run start:prod`. As migrations são aplicadas, o seed (idempotente) cria níveis, fases e o administrador inicial, e só então a API abre a porta. Se o seed falhar (por exemplo, `ADMIN_CPF` inválido), a API não inicia.
 
-### Ambiente de desenvolvimento (com build local)
-
-Subir:
-```bash
-docker compose --env-file .env -f docker-compose.yml up --build -d
-```
-
-Parar:
-```bash
-docker compose --env-file .env -f docker-compose.yml down
-```
-
-### Ambiente de produção (imagens GHCR)
-
-Subir:
-```bash
-docker compose --env-file .env -f docker-compose-prod.yml up -d
-```
-
-Parar:
-```bash
-docker compose --env-file .env -f docker-compose-prod.yml down
-```
-
-### Stack de observabilidade
-
-Subir:
-```bash
-docker compose -f docker-compose-observability.yml up -d
-```
-
-Parar:
-```bash
-docker compose -f docker-compose-observability.yml down
-```
-
-### Stack de gerenciamento (Portainer)
-
-Subir:
-```bash
-docker compose -f docker-compose-portainer.yml up -d
-```
-
-Parar:
-```bash
-docker compose -f docker-compose-portainer.yml down
-```
-
-### Stack de proxy reverso (Nginx Proxy Manager)
-
-Subir:
-```bash
-docker compose -f docker-compose-proxmox.yml up -d
-```
-
-Parar:
-```bash
-docker compose -f docker-compose-proxmox.yml down
-```
-
-⚠️ **Obs.:** Caso deseje rodar o docker-compose-prod.yml — que, ao invés de realizar o build da imagem Docker localmente via Dockerfile, busca as imagens diretamente do GitHub Container Registry (GHCR) — é imprescindível que você realize o login no GHCR antes, pois as imagens podem ser privadas.
-
-Para realizar o login, execute o seguinte comando no terminal:
+### 3. Conferir
 
 ```bash
-echo <SEU_TOKEN> | docker login ghcr.io -u <SEU_USUARIO_GITHUB> --password-stdin
+docker compose --env-file .env.development -f docker-compose-dev.yml logs -f nest-app
 ```
 
-Substitua:
+Aguarde a mensagem `Nest application successfully started`. Depois:
 
-* `<SEU_TOKEN>` por um Personal Access Token (PAT), que você pode criar [aqui](https://github.com/settings/tokens) com os escopos `write:packages`, `read:packages` e `repo`
-* `<SEU_USUARIO_GITHUB>` pelo seu nome de usuário do GitHub
+- Front: `http://localhost:<PORT_MACHINE_FRONTEND>` (por exemplo, `http://localhost:3000`).
+- API: `http://localhost:<PORT_MACHINE_BACKEND>`, sem prefixo global. O login é `POST /auth/login` com corpo JSON `{"email": "...", "password": "..."}`; a resposta traz o cookie de sessão `edutrace_session` (HttpOnly), sem token no corpo.
+- Swagger: `http://localhost:<PORT_MACHINE_BACKEND>/swagger`, disponível só quando `NODE_ENV` não é `production`.
+- Login: use o `ADMIN_EMAIL` e a `ADMIN_PASSWORD` definidos. O administrador nasce com troca de senha obrigatória, então o primeiro acesso pede uma senha nova.
 
-Se funcionar corretamente, você verá:
-```
-Login Succeeded
-```
+Para parar: `docker compose --env-file .env.development -f docker-compose-dev.yml down` (acrescente `-v` para apagar também o volume `pgdata` com o banco).
 
+### Problemas conhecidos
 
-### Exemplo com proxy reverso
+| Sintoma | Causa | Solução |
+|---|---|---|
+| `Conflict. The container name "/postgres-db" is already in use` | o compose fixa `container_name` como `nest-backend`, `postgres-db` e `next-frontend`; containers antigos com esses nomes colidem | remova os containers antigos (`docker rm <nome>`) antes do `up` |
+| `failed to execute bake` e código de saída 1, embora as imagens tenham sido construídas | falha do build via Bake no Docker Desktop | rode com `COMPOSE_BAKE=false docker compose ... up --build -d` |
+| porta 5432 ocupada | `PORT_MACHINE_DB` aponta para uma porta já usada no host | use outra porta em `PORT_MACHINE_DB` |
+| conexão recusada logo após o `up` | a API ainda está rodando o seed | aguarde 2 a 3 minutos e acompanhe os logs |
+| a API não sobe e o log cita `SECRET_KEY` | menos de 32 caracteres ou valor de exemplo | gere uma chave nova |
 
-Se estiver usando o Nginx Proxy Manager (NPM), aponte os domínios:
+## Caminho B: local sem Docker
 
-- `front.edutrace.site` → `localhost:${PORT_MACHINE_FRONTEND}`
-- `back.edutrace.site` → `localhost:${PORT_MACHINE_BACKEND}`
-
-## 🧪 Execução Local (sem Docker)
-
-### 1) Backend
+O back e o front rodam na máquina. O Postgres pode ser nativo ou apenas o serviço do compose:
 
 ```bash
-cd back
-# PowerShell (Windows)
-Copy-Item .env.local .env
+docker compose --env-file .env.development -f docker-compose-dev.yml up -d postgres-db
+```
 
-# Bash/Linux/macOS
-# cp .env.example .env
-npm install
-npx prisma migrate dev
+### Back
+
+```bash
+cp back/.env.local.example back/.env
+```
+
+O arquivo precisa se chamar `back/.env`: o Nest (`nest start --env-file .env`, `ConfigModule`) e o Prisma (`prisma.config.ts`) leem apenas esse nome. Edite:
+
+- `DATABASE_URL` com `localhost`, a porta e a senha do seu Postgres.
+- `SECRET_KEY` com `<chave-32+-caracteres>`.
+- `ADMIN_EMAIL`, `ADMIN_CPF` (válido) e `ADMIN_PASSWORD`. Os valores `CPF_VALIDO_AQUI` e `SUA_SENHA_AQUI` do exemplo são rejeitados pelo seed.
+- `PORT=3001`, que já vem no exemplo. O back usa `process.env.PORT ?? 3000` (`back/src/main.ts:19`) e o `front/.env.local`, que é versionado, aponta a API para `http://localhost:3001`. Sem `PORT`, a API sobe em 3000 e o front de desenvolvimento, ao encontrar a 3000 ocupada, cai para 3001 com a API na porta errada.
+- `FRONTEND_URL=http://localhost:3000`.
+
+Em seguida, em `back/`:
+
+```bash
+npm ci
+npx prisma generate
+npx prisma migrate deploy
 npm run seed
 npm run start:dev
 ```
 
-O backend ficará em `http://localhost:3001` (ou na porta definida em `PORT`).
+`npx prisma generate` é obrigatório: o Prisma 7 não gera o client no `postinstall`, e sem ele o `seed` e o `start:dev` falham com `Module '"@prisma/client"' has no exported member 'PrismaClient'`. Use `migrate deploy` (o mesmo comando do Docker e do CI) em vez de `migrate dev`, que é comando de criação de migration. O build inicial do `start:dev` leva cerca de 3 minutos.
 
-### 2) Frontend
+### Front
 
-Em outro terminal:
+Em `front/`:
 
 ```bash
-cd front
-npm install
+npm ci
 npm run dev
 ```
 
-O frontend ficará em `http://localhost:3000`.
+O front sobe em `http://localhost:3000` e lê `front/.env.local` (`NEXT_PUBLIC_API_EDU_TRACE=http://localhost:3001`). Se a API usar outra porta, altere esse valor ou exporte a variável antes do `npm run dev`.
 
-## 🔔 Usuário inicial para login no sistema
+## Produção
 
-Se a variável de ambiente `ADMIN_PASSWORD` estiver definida no `.env.development` ou `.env.production`, a `seed.ts` cria automaticamente um usuário administrador na primeira execução com as seguintes credenciais:
+A produção usa `docker-compose-prod.yml`, com imagens publicadas no GHCR (`ghcr.io/jardimdesoftware/edutrace-frontend:latest` e `edutrace-backend:latest`) e sem build local.
 
-| Campo | Valor |
-|---|---|
-| **E-mail** | `admin@edutrace.com` |
-| **Senha** | valor definido em `ADMIN_PASSWORD` |
-| **Nível** | Administrador |
-
-Certifique-se de que o `.env` contém:
-
-```dotenv
-ADMIN_PASSWORD=SuaSenhaAqui
+```bash
+cp .env.production.example .env.production
+# preencher com os valores reais do servidor
+docker compose -p app --env-file .env.production -f docker-compose-prod.yml pull
+docker compose -p app --env-file .env.production -f docker-compose-prod.yml up -d
 ```
 
-A seed é executada automaticamente ao subir o container do backend. O usuário só é criado se ainda não existir (operação idempotente).
+Diferenças em relação ao desenvolvimento:
 
-> ⚠️ Se `ADMIN_PASSWORD` não estiver definida, nenhum usuário administrador é criado pela seed. Nesse caso, será necessário criar e promover um usuário manualmente.
+- O Postgres **não publica porta** no host; só o back e o front falam com ele pela rede `app-net`. `DATABASE_URL` interpola `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB`.
+- `NODE_ENV=production`: cookie de sessão `__Host-edutrace_session` com `Secure`, CSP e HSTS ativos e Swagger desligado.
+- `API_URL` é a URL HTTPS pública com sufixo `/api`, tratado pelo proxy reverso. `INTERNAL_API_URL` continua sendo `http://nest-app:3000`.
+- O back recebe `NODE_OPTIONS=--dns-result-order=ipv4first --no-network-family-autoselection`.
+- O HTTPS e o roteamento ficam no **nginx do host**, que encaminha para as portas `PORT_MACHINE_FRONTEND` e `PORT_MACHINE_BACKEND`; não há nginx no compose de produção. A configuração do nginx está em `docs/security/reverse-proxy.md` do repositório.
+- O deploy automático (SSH no servidor, `pull` e `up -d` por serviço, healthcheck e rollback) está descrito em [CI-CD-e-Deploy](CI-CD-e-Deploy).
 
+## Observabilidade
 
-## ☑ Conclusão
+`docker-compose-observability.yml` define Prometheus (`127.0.0.1:9090`), Loki (`127.0.0.1:3100`), Promtail e Grafana (`127.0.0.1:3000`), todos com `read_only` e `no-new-privileges`. Pontos a conhecer antes de subir:
 
-Após a conclusão, os serviços estarão disponíveis em:
+- Os arquivos de configuração são montados de `../prometheus/prometheus.yml` e `../prometheus/promtail-config.yml`, ou seja, de uma pasta **fora do repositório**, ao lado dele. Sem esses arquivos o Prometheus e o Promtail não iniciam.
+- As redes `observability-net` e `management-net` são externas e precisam existir (`docker network create observability-net` e `docker network create management-net`).
+- `GF_SECURITY_ADMIN_PASSWORD` é obrigatória: o compose recusa subir sem ela.
+- O Grafana publica a porta 3000 em `127.0.0.1`, a mesma do front no Caminho A; as duas stacks não sobem ao mesmo tempo na mesma máquina.
+- O Promtail monta `/var/run/docker.sock`.
 
-- 🌐 **Frontend:** `http://localhost:${PORT_MACHINE_FRONTEND}`
-- 🧠 **API NestJS:** `http://localhost:${PORT_MACHINE_BACKEND}`
-- 🐘 **PostgreSQL:** `localhost:${PORT_MACHINE_DB}` (se porta estiver exposta)
-- 📊 **Grafana:** `http://localhost:3000` (stack de observabilidade)
-- 🛠 **Portainer:** `https://localhost:9443`
-- 🌐 **Nginx Proxy Manager:** `http://localhost:81`
+```bash
+GF_SECURITY_ADMIN_PASSWORD=<senha-forte> docker compose -f docker-compose-observability.yml up -d
+```
 
----
+Esta seção foi conferida contra os arquivos de compose, sem subir a stack.
+
+## Portainer
+
+`docker-compose-portainer.yml` sobe o `portainer/portainer-ce:latest` (imagem sem versão fixada) nas portas 9443, 9000 e 8000, com `/var/run/docker.sock` montado. Usa a rede externa `proxy-net`, que precisa existir (`docker network create proxy-net`).
+
+```bash
+docker compose -f docker-compose-portainer.yml up -d
+```
+
+## Nginx Proxy Manager (Proxmox)
+
+`docker-compose-proxmox.yml` sobe o `jc21/nginx-proxy-manager:latest` (imagem sem versão fixada) nas portas 80, 443 e 81 (painel), com volumes para dados e certificados Let's Encrypt, na rede externa `proxy-net`. O container não usa `read_only`, porque a imagem não inicia com o sistema de arquivos somente leitura.
+
+```bash
+docker compose -f docker-compose-proxmox.yml up -d
+```
+
+O deploy de produção do EduTrace não passa por esta stack nem pelo Portainer: usa SSH no host e o nginx do próprio host (ver [CI-CD-e-Deploy](CI-CD-e-Deploy)).
+
+## Testes de carga
+
+Os testes de carga (k6) ficam em `k6/`, com instruções em `k6/README.md` e variáveis em `k6/.env` (seção correspondente de [Variáveis de Ambiente](Variáveis-de-Ambiente)). Os relatórios de execução estão em `evidencias/`. O planejamento está no [Plano de Testes](Plano-de-Testes).
+
+## Variáveis obrigatórias, em resumo
+
+| Variável | Onde | Observação |
+|---|---|---|
+| `DATABASE_URL` | back | host `postgres-db` no compose, `localhost` fora dele |
+| `SECRET_KEY` | back | 32+ caracteres, diferente do exemplo |
+| `ADMIN_EMAIL`, `ADMIN_CPF`, `ADMIN_PASSWORD` | back (seed) | CPF válido; sem elas o seed falha e a API não sobe |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | compose | usadas pelo container do Postgres |
+| `PORT_MACHINE_BACKEND`, `PORT_MACHINE_FRONTEND` | compose | portas do host; o container do front escuta sempre na 3000 |
+| `API_URL`, `INTERNAL_API_URL` | front | URL pública e URL interna da API |
+
+Tabelas completas, com momento de leitura e arquivo que lê cada variável, em [Variáveis de Ambiente](Variáveis-de-Ambiente).
