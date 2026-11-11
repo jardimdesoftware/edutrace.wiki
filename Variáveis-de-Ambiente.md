@@ -97,7 +97,7 @@ Variáveis de build da imagem do front: `APP_VERSION` (build-arg, gravada como `
 
 ## `k6/.env`
 
-O k6 não carrega o arquivo sozinho: exporte as variáveis ou passe `-e NOME=valor` (ou `--env-file`) ao executar.
+O k6 não carrega o arquivo sozinho: exporte as variáveis no shell antes de executar; o k6 as lê de `__ENV` sem precisar de `-e`. Para a senha, use `read -rs ADMIN_PASSWORD && export ADMIN_PASSWORD`, que não deixa a senha no comando nem no histórico.
 
 | Nome | Obrigatória | Momento | Lida por | Descrição | Exemplo |
 |---|---|---|---|---|---|
@@ -166,8 +166,10 @@ Todos são lidos pelo back, têm default e **não** constam na lista `environmen
 
 ## `GF_SECURITY_ADMIN_PASSWORD` (observabilidade)
 
-Lida por `docker-compose-observability.yml` (`${GF_SECURITY_ADMIN_PASSWORD:?defina ...}`) e usada como senha do administrador do Grafana. É obrigatória: o compose recusa subir sem ela. Não consta em nenhum arquivo `.example`; informe na linha de comando ou no ambiente do shell:
+Lida por `docker-compose-observability.yml` (`${GF_SECURITY_ADMIN_PASSWORD:?defina ...}`) e usada como senha do administrador do Grafana. É obrigatória: o compose recusa subir sem ela. Não consta em nenhum arquivo `.example`; informe em um arquivo de env não versionado, passado com `--env-file`:
 
 ```bash
-GF_SECURITY_ADMIN_PASSWORD=<senha-forte> docker compose -f docker-compose-observability.yml up -d
+# arquivo grafana.env (fora do repositório, não versionado) com a linha:
+#   GF_SECURITY_ADMIN_PASSWORD=<senha-forte>
+docker compose --env-file grafana.env -f docker-compose-observability.yml up -d
 ```
