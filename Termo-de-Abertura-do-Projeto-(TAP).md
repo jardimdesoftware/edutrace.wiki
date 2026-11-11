@@ -1,3 +1,5 @@
+*Documento de planejamento de março de 2025. O estado atual do sistema está em [Home](Home).*
+
 ## 1. Introdução
 ### 1.1 Justificativa 
 A inclusão e acompanhamento de estudantes com necessidades educacionais específicas é um desafio nas instituições de ensino. Atualmente, os laudos desses estudantes são armazenados em portais com acesso irrestrito, comprometendo a privacidade e segurança das informações sensíveis.
@@ -11,7 +13,7 @@ Desenvolver um sistema de prontuário eletrônico seguro e responsivo para insti
 Este projeto tem como objetivo entregar um sistema web responsivo e seguro, que permita o armazenamento e gestão de informações acadêmicas e clínicas de estudantes com necessidades específicas. As principais funcionalidades incluem:
 
 * Prontuário Eletrônico: Armazenamento seguro de laudos e documentos, com acesso restrito a profissionais autorizados.
-* Plano de Ensino Individualizado (PEI): Registro e acompanhamento do plano de ensino personalizado para cada aluno.
+* Plano Educacional Individualizado (PEI): Registro e acompanhamento do plano educacional personalizado para cada aluno.
 * Monitoramento de Desempenho: Ferramentas para avaliação e histórico de progresso acadêmico.
 * Registro de Crises ou Surtos: Mecanismo de anotação de episódios comportamentais para auxiliar no acompanhamento.
 * Sistema de Comentários: Possibilidade de profissionais da saúde e educadores interagirem e registrarem observações sobre o aluno.
